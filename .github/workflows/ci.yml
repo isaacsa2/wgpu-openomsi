@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches-ignore: [
+        "experimental/**",
         # Renovate branches are always PRs, so they will be covered
         # by the pull_request event.
         "renovate/**",
@@ -64,6 +65,7 @@ concurrency:
 
 jobs:
   check:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2-8 minutes
     #
     # currently high due to documentation time problems on mac.
@@ -362,6 +364,7 @@ jobs:
   #
   # We don't test all platforms, just ones with different dependency stacks.
   check-wgpu-msrv:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 1-3 minutes
     timeout-minutes: 10
 
@@ -439,6 +442,7 @@ jobs:
   #
   # We don't test all platforms, just ones with different dependency stacks.
   check-core-msrv:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 1-3 minutes
     timeout-minutes: 10
 
@@ -510,6 +514,7 @@ jobs:
   # with `-Zdirect-minimal-versions` which lowers all dependencies from the workspace packages
   # to non-workspace packages to their minimum allowed version.
   check-minimal-versions:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2 minutes
     timeout-minutes: 10
 
@@ -555,6 +560,7 @@ jobs:
           cargo check --all-targets --all-features
 
   wasm-test:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2 minutes
     timeout-minutes: 10
 
@@ -583,6 +589,7 @@ jobs:
           wasm-pack test --headless --chrome --no-default-features --features wgsl,webgl,web --workspace
 
   gpu-test:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 5-15 minutes
     timeout-minutes: 30
 
@@ -726,6 +733,7 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
   doctest:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2 minutes
     timeout-minutes: 10
 
@@ -755,6 +763,7 @@ jobs:
           cargo --locked test --doc
 
   miri:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2 minutes
     timeout-minutes: 10
 
@@ -790,6 +799,7 @@ jobs:
 
 
   fmt:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 15 seconds
     timeout-minutes: 2
 
@@ -821,6 +831,7 @@ jobs:
         uses: crate-ci/typos@v1.44.0
 
   check-cts-runner:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 2 minutes
     timeout-minutes: 10
 
@@ -859,6 +870,7 @@ jobs:
   #
   # This job is not required to pass for PRs to be merged.
   cargo-deny-check-advisories:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 1 minute
     timeout-minutes: 5
 
@@ -877,6 +889,7 @@ jobs:
           rust-version: ${{ env.REPO_MSRV }}
 
   cargo-deny-check-rest:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     # runtime is normally 1 minute
     timeout-minutes: 5
 

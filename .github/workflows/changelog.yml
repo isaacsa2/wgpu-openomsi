@@ -33,6 +33,7 @@ env:
 
 jobs:
   changelog:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     timeout-minutes: 2
 
     name: Check changelog for errors

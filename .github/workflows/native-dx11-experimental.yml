@@ -1,0 +1,46 @@
+name: Native DX11 experimental
+on:
+  workflow_dispatch:
+  push:
+    branches: [experimental/native-dx11-game-pin]
+    paths:
+      - wgpu-hal/src/dx11/**
+      - wgpu-hal/Cargo.toml
+      - wgpu-hal/src/lib.rs
+      - naga/src/back/hlsl/**
+      - .github/workflows/native-dx11-experimental.yml
+permissions:
+  contents: read
+concurrency:
+  group: native-dx11-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-dx11:
+    if: github.repository == 'isaacsa2/wgpu-openomsi' && github.ref == 'refs/heads/experimental/native-dx11-game-pin'
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      WGPU_DX11_METRICS: native-dx11-rust-metrics.json
+      WGPU_DX11_COMPATIBILITY: native-dx11-compatibility.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.93.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native-dx11-windows-x64
+          cache-on-failure: true
+      - name: Format native DX11 changes
+        run: rustfmt --check --edition 2021 wgpu-hal/src/dx11/mod.rs
+      - name: Check native DX11 contracts
+        run: cargo clippy --locked -p wgpu-hal --tests --no-default-features --features dx11-experimental
+      - name: Native WARP compatibility, shaders, synchronization and presentation
+        run: cargo test --locked -p wgpu-hal --lib --no-default-features --features dx11-experimental native_warp -- --ignored --nocapture --test-threads=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-dx11-validation
+          if-no-files-found: warn
+          path: |
+            native-dx11-rust-metrics.json
+            native-dx11-compatibility.json
+            target/debug/deps/wgpu_hal-*.exe

@@ -44,7 +44,15 @@ Bottom level categories:
 
 ### openOMSI fork
 
+#### Experimental native D3D11 primitives
+
+- Add adapter-queried texture capabilities, native 1D/2D/3D textures, mip/array/cube views, depth sampling, BC formats, sRGB views, MSAA resources and subresource readback. Add monotonic query-backed submission timelines and pipeline constants for SM5 shaders. Windows WARP compatibility tests are included; HAL/core registration and game integration remain pending.
+
+- Add initialized buffers, raw storage views, RGBA8 targets, samplers, Naga/FXC SM5 shaders, native render/compute pipelines, vertex layouts and indexed/instanced draws, deferred command lists, event-query completion, readback and DXGI window presentation/resize behind `dx11-experimental`. Windows x64 WARP tests validate actual output. This is not yet a registered wgpu backend or a game renderer.
+
 #### naga
+
+- [hlsl-out] Use direct sampler registers at Shader Model 5.0, rejecting out-of-range registers and sampler binding arrays instead of generating an SM5.1 sampler heap.
 
 - [glsl-out] Never emit `invariant gl_FragCoord` for an `@invariant @builtin(position)` fragment input (e.g. when the vertex output struct is reused as the fragment input). Only `gl_Position` is declared invariant; desktop GL drivers and GLSL ES reject the fragment-side declaration.
 - [hlsl-out] Reserve DXC's built-in ray tracing names (`RAY_FLAG_*`, `COMMITTED_*`, `CANDIDATE_*`, `HIT_KIND_*`, `RAYTRACING_PIPELINE_FLAG_*`), so user identifiers with these names are renamed instead of redefining the built-ins.
