@@ -161,14 +161,71 @@ impl NativeDevice {
     }
 
     pub fn sampler(&self) -> Result<d3d::ID3D11SamplerState> {
+        self.native_sampler(&crate::SamplerDescriptor {
+            label: None,
+            address_modes: [wgt::AddressMode::ClampToEdge; 3],
+            mag_filter: wgt::FilterMode::Nearest,
+            min_filter: wgt::FilterMode::Nearest,
+            mipmap_filter: wgt::MipmapFilterMode::Nearest,
+            lod_clamp: 0.0..f32::MAX,
+            compare: None,
+            anisotropy_clamp: 1,
+            border_color: None,
+        })
+    }
+
+    pub fn native_sampler(
+        &self,
+        input: &crate::SamplerDescriptor<'_>,
+    ) -> Result<d3d::ID3D11SamplerState> {
+        if !(1..=16).contains(&input.anisotropy_clamp)
+            || !input.lod_clamp.start.is_finite()
+            || !input.lod_clamp.end.is_finite()
+            || input.lod_clamp.start < 0.0
+            || input.lod_clamp.end < input.lod_clamp.start
+            || (input.anisotropy_clamp > 1
+                && (input.min_filter != wgt::FilterMode::Linear
+                    || input.mag_filter != wgt::FilterMode::Linear
+                    || input.mipmap_filter != wgt::MipmapFilterMode::Linear))
+            || (input
+                .address_modes
+                .contains(&wgt::AddressMode::ClampToBorder)
+                && input.border_color.is_none())
+        {
+            return Err(Error::Invalid(
+                "invalid D3D11 sampler filter, LOD, anisotropy or border configuration".into(),
+            ));
+        }
+        let address = |mode| match mode {
+            wgt::AddressMode::ClampToEdge => d3d::D3D11_TEXTURE_ADDRESS_CLAMP,
+            wgt::AddressMode::Repeat => d3d::D3D11_TEXTURE_ADDRESS_WRAP,
+            wgt::AddressMode::MirrorRepeat => d3d::D3D11_TEXTURE_ADDRESS_MIRROR,
+            wgt::AddressMode::ClampToBorder => d3d::D3D11_TEXTURE_ADDRESS_BORDER,
+        };
+        let filter = if input.anisotropy_clamp > 1 {
+            0x55
+        } else {
+            ((input.min_filter == wgt::FilterMode::Linear) as i32) << 4
+                | ((input.mag_filter == wgt::FilterMode::Linear) as i32) << 2
+                | (input.mipmap_filter == wgt::MipmapFilterMode::Linear) as i32
+        } | if input.compare.is_some() { 0x80 } else { 0 };
+        let border = match input.border_color {
+            Some(wgt::SamplerBorderColor::OpaqueWhite) => [1.0; 4],
+            Some(wgt::SamplerBorderColor::OpaqueBlack) => [0.0, 0.0, 0.0, 1.0],
+            _ => [0.0; 4],
+        };
         let desc = d3d::D3D11_SAMPLER_DESC {
-            Filter: d3d::D3D11_FILTER_MIN_MAG_MIP_POINT,
-            AddressU: d3d::D3D11_TEXTURE_ADDRESS_CLAMP,
-            AddressV: d3d::D3D11_TEXTURE_ADDRESS_CLAMP,
-            AddressW: d3d::D3D11_TEXTURE_ADDRESS_CLAMP,
-            MaxAnisotropy: 1,
-            ComparisonFunc: d3d::D3D11_COMPARISON_NEVER,
-            MaxLOD: f32::MAX,
+            Filter: d3d::D3D11_FILTER(filter),
+            AddressU: address(input.address_modes[0]),
+            AddressV: address(input.address_modes[1]),
+            AddressW: address(input.address_modes[2]),
+            MaxAnisotropy: input.anisotropy_clamp.into(),
+            ComparisonFunc: d3d::D3D11_COMPARISON_FUNC(
+                input.compare.unwrap_or(wgt::CompareFunction::Never) as i32,
+            ),
+            MinLOD: input.lod_clamp.start,
+            MaxLOD: input.lod_clamp.end,
+            BorderColor: border,
             ..Default::default()
         };
         let mut sampler = None;

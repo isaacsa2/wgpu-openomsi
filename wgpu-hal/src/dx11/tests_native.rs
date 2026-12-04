@@ -542,3 +542,75 @@ override value: u32 = 3u;
         .submit(device.encoder().unwrap().finish().unwrap())
         .is_err());
 }
+
+#[test]
+#[ignore = "requires native Windows D3D11 WARP"]
+fn native_warp_sampler_compatibility() {
+    use windows::Win32::Graphics::Direct3D11 as d3d;
+    let device = open_warp().unwrap();
+    let mut desc = crate::SamplerDescriptor {
+        label: None,
+        address_modes: [
+            wgt::AddressMode::Repeat,
+            wgt::AddressMode::MirrorRepeat,
+            wgt::AddressMode::ClampToEdge,
+        ],
+        min_filter: wgt::FilterMode::Nearest,
+        mag_filter: wgt::FilterMode::Nearest,
+        mipmap_filter: wgt::MipmapFilterMode::Nearest,
+        lod_clamp: 1.0..4.0,
+        compare: None,
+        anisotropy_clamp: 1,
+        border_color: None,
+    };
+    for filter in [0, 1, 4, 5, 16, 17, 20, 21] {
+        desc.min_filter = if filter & 16 != 0 {
+            wgt::FilterMode::Linear
+        } else {
+            wgt::FilterMode::Nearest
+        };
+        desc.mag_filter = if filter & 4 != 0 {
+            wgt::FilterMode::Linear
+        } else {
+            wgt::FilterMode::Nearest
+        };
+        desc.mipmap_filter = if filter & 1 != 0 {
+            wgt::MipmapFilterMode::Linear
+        } else {
+            wgt::MipmapFilterMode::Nearest
+        };
+        let sampler = device.native_sampler(&desc).unwrap();
+        let mut raw = d3d::D3D11_SAMPLER_DESC::default();
+        unsafe {
+            sampler.GetDesc(&mut raw);
+        }
+        assert_eq!(raw.Filter.0, filter);
+        assert_eq!(raw.AddressU, d3d::D3D11_TEXTURE_ADDRESS_WRAP);
+        assert_eq!(raw.AddressV, d3d::D3D11_TEXTURE_ADDRESS_MIRROR);
+        assert_eq!(raw.AddressW, d3d::D3D11_TEXTURE_ADDRESS_CLAMP);
+        assert_eq!((raw.MinLOD, raw.MaxLOD), (1.0, 4.0));
+    }
+    desc.anisotropy_clamp = 16;
+    desc.compare = Some(wgt::CompareFunction::LessEqual);
+    desc.address_modes = [wgt::AddressMode::ClampToBorder; 3];
+    desc.border_color = Some(wgt::SamplerBorderColor::OpaqueWhite);
+    let sampler = device.native_sampler(&desc).unwrap();
+    let mut raw = d3d::D3D11_SAMPLER_DESC::default();
+    unsafe {
+        sampler.GetDesc(&mut raw);
+    }
+    assert_eq!(raw.Filter, d3d::D3D11_FILTER_COMPARISON_ANISOTROPIC);
+    assert_eq!(raw.MaxAnisotropy, 16);
+    assert_eq!(raw.ComparisonFunc, d3d::D3D11_COMPARISON_LESS_EQUAL);
+    assert_eq!(raw.BorderColor, [1.0; 4]);
+    desc.lod_clamp.start = f32::NAN;
+    assert!(device.native_sampler(&desc).is_err());
+    desc.lod_clamp.start = 5.0;
+    assert!(device.native_sampler(&desc).is_err());
+    desc.lod_clamp.start = 0.0;
+    desc.anisotropy_clamp = 17;
+    assert!(device.native_sampler(&desc).is_err());
+    desc.anisotropy_clamp = 16;
+    desc.min_filter = wgt::FilterMode::Nearest;
+    assert!(device.native_sampler(&desc).is_err());
+}

@@ -149,8 +149,9 @@ impl NativeDevice {
                 Some(&mut mapped),
             )?;
         }
-        let valid_pitch = mapped.RowPitch as usize >= row_bytes
-            && (depth == 1 || mapped.DepthPitch as usize >= mapped.RowPitch as usize * rows)
+        let slice_bytes = (rows - 1) * mapped.RowPitch as usize + row_bytes;
+        let valid_pitch = (rows == 1 || mapped.RowPitch as usize >= row_bytes)
+            && (depth == 1 || mapped.DepthPitch as usize >= slice_bytes)
             && !mapped.pData.is_null();
         if valid_pitch {
             for z in 0..depth {
