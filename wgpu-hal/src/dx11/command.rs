@@ -23,6 +23,8 @@ pub struct Encoder {
     reads: Vec<usize>,
     writes: Vec<usize>,
     mode: Mode,
+    strides: Vec<u32>,
+    index_count: Option<u32>,
     pub draw_calls: u64,
     pub dispatches: u64,
 }
@@ -44,6 +46,8 @@ impl NativeDevice {
             reads: Vec::new(),
             writes: Vec::new(),
             mode: Mode::None,
+            strides: Vec::new(),
+            index_count: None,
             draw_calls: 0,
             dispatches: 0,
         })
@@ -111,6 +115,8 @@ impl Encoder {
         self.reads.clear();
         self.writes.clear();
         self.mode = Mode::None;
+        self.strides.clear();
+        self.index_count = None;
     }
     fn read(&mut self, key: usize) -> Result<()> {
         if self.writes.contains(&key) {
@@ -140,6 +146,7 @@ impl Encoder {
     pub fn begin_render(&mut self, pipeline: &RenderPipeline, target: &Texture, clear: [f32; 4]) {
         self.reset();
         self.writes.push(target.raw.as_raw() as usize);
+        self.strides.clone_from(&pipeline.strides);
         unsafe {
             self.context
                 .OMSetRenderTargets(Some(&[Some(target.rtv.clone())]), None);
@@ -152,6 +159,8 @@ impl Encoder {
                 ..Default::default()
             }]));
             self.context.RSSetState(&pipeline.rasterizer);
+            self.context
+                .IASetInputLayout(pipeline.input_layout.as_ref());
             self.context
                 .IASetPrimitiveTopology(Direct3D::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             self.context.VSSetShader(&pipeline.vertex, None);
@@ -255,6 +264,85 @@ impl Encoder {
             self.context.Dispatch(groups[0], groups[1], groups[2]);
         }
         self.dispatches += 1;
+        Ok(())
+    }
+    pub fn vertex_buffer(&mut self, slot: u32, buffer: &Buffer, offset: u32) -> Result<()> {
+        let stride = self
+            .strides
+            .get(slot as usize)
+            .copied()
+            .ok_or_else(|| Error::Invalid("vertex slot absent from pipeline".into()))?;
+        if self.mode != Mode::Render
+            || buffer.kind != BufferKind::Vertex
+            || offset >= buffer.size
+            || offset % 4 != 0
+        {
+            return Err(Error::Invalid("invalid D3D11 vertex buffer binding".into()));
+        }
+        self.read(buffer.raw.as_raw() as usize)?;
+        let buffers = [Some(buffer.raw.clone())];
+        unsafe {
+            self.context.IASetVertexBuffers(
+                slot,
+                1,
+                Some(buffers.as_ptr()),
+                Some(&stride),
+                Some(&offset),
+            );
+        }
+        Ok(())
+    }
+    pub fn index_buffer(
+        &mut self,
+        buffer: &Buffer,
+        format: wgt::IndexFormat,
+        offset: u32,
+    ) -> Result<()> {
+        let size = match format {
+            wgt::IndexFormat::Uint16 => 2,
+            wgt::IndexFormat::Uint32 => 4,
+        };
+        if self.mode != Mode::Render
+            || buffer.kind != BufferKind::Index
+            || offset >= buffer.size
+            || offset % size != 0
+        {
+            return Err(Error::Invalid("invalid D3D11 index buffer binding".into()));
+        }
+        self.read(buffer.raw.as_raw() as usize)?;
+        unsafe {
+            self.context.IASetIndexBuffer(
+                &buffer.raw,
+                crate::auxil::dxgi::conv::map_index_format(format),
+                offset,
+            );
+        }
+        self.index_count = Some((buffer.size - offset) / size);
+        Ok(())
+    }
+    pub fn draw_indexed(
+        &mut self,
+        indices: core::ops::Range<u32>,
+        base_vertex: i32,
+        instances: core::ops::Range<u32>,
+    ) -> Result<()> {
+        if self.mode != Mode::Render
+            || indices.start > indices.end
+            || instances.start > instances.end
+            || self.index_count.is_none_or(|n| indices.end > n)
+        {
+            return Err(Error::Invalid("invalid D3D11 indexed draw".into()));
+        }
+        unsafe {
+            self.context.DrawIndexedInstanced(
+                indices.end - indices.start,
+                instances.end - instances.start,
+                indices.start,
+                base_vertex,
+                instances.start,
+            );
+        }
+        self.draw_calls += 1;
         Ok(())
     }
     pub fn draw(&mut self, vertices: u32) -> Result<()> {

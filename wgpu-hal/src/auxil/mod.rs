@@ -1,4 +1,4 @@
-#[cfg(dx12)]
+#[cfg(any(dx12, all(windows, feature = "dx11-experimental")))]
 pub(super) mod dxgi;
 
 #[cfg(all(native, feature = "renderdoc"))]

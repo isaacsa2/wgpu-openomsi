@@ -46,7 +46,7 @@ Bottom level categories:
 
 #### Experimental native D3D11 primitives
 
-- Add initialized buffers, raw storage views, RGBA8 targets, samplers, Naga/FXC SM5 shaders, native render/compute pipelines, deferred command lists, event-query completion, readback and DXGI window presentation/resize behind `dx11-experimental`. Windows x64 WARP tests validate actual output. This is not yet a registered wgpu backend or a game renderer.
+- Add initialized buffers, raw storage views, RGBA8 targets, samplers, Naga/FXC SM5 shaders, native render/compute pipelines, vertex layouts and indexed/instanced draws, deferred command lists, event-query completion, readback and DXGI window presentation/resize behind `dx11-experimental`. Windows x64 WARP tests validate actual output. This is not yet a registered wgpu backend or a game renderer.
 
 #### naga
 

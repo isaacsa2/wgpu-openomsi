@@ -44,19 +44,41 @@ struct Params { base: u32, pad0: u32, pad1: u32, pad2: u32 }
     let sampled = compile_wgsl(
         r#"
 @group(0) @binding(0) var picture: texture_2d<f32>;
-@group(0) @binding(1) var filter: sampler;
+@group(0) @binding(1) var tex_sampler: sampler;
 @fragment fn sample(@builtin(position) p: vec4<f32>) -> @location(0) vec4<f32> {
-    return textureSampleLevel(picture, filter, p.xy / vec2(16.0), 0.0);
+    return textureSampleLevel(picture, tex_sampler, p.xy / vec2(16.0), 0.0);
 }
 "#,
         "sample",
         Stage::Fragment,
     )
     .expect("SM5 direct sampler slots, no sampler heap");
+    let vertex_input = compile_wgsl(
+        r#"
+@vertex fn vs_buffer(@location(0) p: vec2<f32>) -> @builtin(position) vec4<f32> {
+    return vec4(p, 0.0, 1.0);
+}
+"#,
+        "vs_buffer",
+        Stage::Vertex,
+    )
+    .expect("vertex input shader");
     let shader_ms = shader_start.elapsed().as_secs_f64() * 1000.0;
     let pipeline_start = Instant::now();
     let compute = device.compute_pipeline(&shader).expect("compute pipeline");
-    let render = device.render_pipeline(&vs, &ps).expect("render pipeline");
+    let attributes = [wgt::VertexAttribute {
+        format: wgt::VertexFormat::Float32x2,
+        offset: 0,
+        shader_location: 0,
+    }];
+    let layout = [crate::VertexBufferLayout {
+        array_stride: 8,
+        step_mode: wgt::VertexStepMode::Vertex,
+        attributes: &attributes,
+    }];
+    let render = device
+        .render_pipeline_with_layout(&vertex_input, &ps, &layout)
+        .expect("vertex-input render pipeline");
     let sample = device
         .render_pipeline(&vs, &sampled)
         .expect("sample pipeline");
@@ -74,6 +96,14 @@ struct Params { base: u32, pad0: u32, pad1: u32, pad2: u32 }
     let texture = device.texture_rgba8(16, 16).unwrap();
     let sampled_target = device.texture_rgba8(16, 16).unwrap();
     let sampler = device.sampler().unwrap();
+    let vertices: Vec<u8> = [-1.0f32, -1.0, -1.0, 3.0, 3.0, -1.0]
+        .into_iter()
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    let vertices = device.buffer(BufferKind::Vertex, &vertices).unwrap();
+    let indices = device
+        .buffer(BufferKind::Index, &[0, 0, 1, 0, 2, 0, 0, 0])
+        .unwrap();
     let mut encoder = device.encoder().unwrap();
     encoder.begin_compute(&compute);
     encoder
@@ -92,7 +122,12 @@ struct Params { base: u32, pad0: u32, pad1: u32, pad2: u32 }
         encoder.sampled_texture(0, &texture).is_err(),
         "reject render target feedback"
     );
-    encoder.draw(3).unwrap();
+    encoder.vertex_buffer(0, &vertices, 0).unwrap();
+    encoder
+        .index_buffer(&indices, wgt::IndexFormat::Uint16, 0)
+        .unwrap();
+    assert!(encoder.draw_indexed(0..5, 0, 0..1).is_err());
+    encoder.draw_indexed(0..3, 0, 0..1).unwrap();
     encoder.begin_render(&sample, &sampled_target, [0.0, 0.0, 0.0, 1.0]);
     encoder
         .sampled_texture(slot(&sampled, 0), &texture)

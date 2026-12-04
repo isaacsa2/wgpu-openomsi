@@ -183,6 +183,8 @@ pub struct RenderPipeline {
     pub(super) vertex: d3d::ID3D11VertexShader,
     pub(super) fragment: d3d::ID3D11PixelShader,
     pub(super) rasterizer: d3d::ID3D11RasterizerState,
+    pub(super) input_layout: Option<d3d::ID3D11InputLayout>,
+    pub(super) strides: Vec<u32>,
 }
 impl NativeDevice {
     pub fn compute_pipeline(&self, shader: &Shader) -> Result<ComputePipeline> {
@@ -199,6 +201,73 @@ impl NativeDevice {
         })
     }
     pub fn render_pipeline(&self, vertex: &Shader, fragment: &Shader) -> Result<RenderPipeline> {
+        self.render_pipeline_with_layout(vertex, fragment, &[])
+    }
+
+    pub fn render_pipeline_with_layout(
+        &self,
+        vertex: &Shader,
+        fragment: &Shader,
+        buffers: &[crate::VertexBufferLayout<'_>],
+    ) -> Result<RenderPipeline> {
+        if buffers.len() > 16 {
+            return Err(Error::Invalid(
+                "D3D11 baseline supports 16 vertex buffers".into(),
+            ));
+        }
+        let mut elements = Vec::new();
+        let mut strides = Vec::new();
+        for (slot, buffer) in buffers.iter().enumerate() {
+            if buffer.array_stride > 2048 || buffer.array_stride % 4 != 0 {
+                return Err(Error::Invalid(
+                    "D3D11 vertex stride exceeds the limit or is unaligned".into(),
+                ));
+            }
+            strides.push(buffer.array_stride as u32);
+            for attribute in buffer.attributes {
+                if attribute.shader_location >= 32
+                    || attribute
+                        .offset
+                        .checked_add(attribute.format.size())
+                        .is_none_or(|end| end > buffer.array_stride)
+                {
+                    return Err(Error::Invalid("D3D11 vertex attribute out of range".into()));
+                }
+                elements.push(d3d::D3D11_INPUT_ELEMENT_DESC {
+                    SemanticName: PCSTR(c"LOC".as_ptr().cast()),
+                    SemanticIndex: attribute.shader_location,
+                    Format: crate::auxil::dxgi::conv::map_vertex_format(attribute.format),
+                    InputSlot: slot as u32,
+                    AlignedByteOffset: attribute.offset as u32,
+                    InputSlotClass: if buffer.step_mode == wgt::VertexStepMode::Instance {
+                        d3d::D3D11_INPUT_PER_INSTANCE_DATA
+                    } else {
+                        d3d::D3D11_INPUT_PER_VERTEX_DATA
+                    },
+                    InstanceDataStepRate: u32::from(
+                        buffer.step_mode == wgt::VertexStepMode::Instance,
+                    ),
+                });
+            }
+        }
+        if elements.len() > 32 {
+            return Err(Error::Invalid(
+                "D3D11 vertex attribute count exceeds 32".into(),
+            ));
+        }
+        let mut input_layout = None;
+        if !elements.is_empty() {
+            unsafe {
+                self.device.CreateInputLayout(
+                    &elements,
+                    vertex.bytecode(),
+                    Some(&mut input_layout),
+                )?;
+            }
+            if input_layout.is_none() {
+                return Err(Error::Invalid("D3D11 returned no input layout".into()));
+            }
+        }
         if vertex.stage != naga::ShaderStage::Vertex
             || fragment.stage != naga::ShaderStage::Fragment
         {
@@ -224,6 +293,8 @@ impl NativeDevice {
             vertex: required(vs, "vertex shader")?,
             fragment: required(ps, "pixel shader")?,
             rasterizer: required(rasterizer, "rasterizer")?,
+            input_layout,
+            strides,
         })
     }
 }
