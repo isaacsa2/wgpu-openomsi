@@ -3,6 +3,7 @@ name: CTS
 on:
   push:
     branches-ignore: [
+        "experimental/**",
         # Renovate branches are always PRs, so they will be covered
         # by the pull_request event.
         "renovate/**",
@@ -31,6 +32,7 @@ concurrency:
 
 jobs:
   cts:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     strategy:
       fail-fast: false
       matrix:

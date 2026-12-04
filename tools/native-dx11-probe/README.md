@@ -34,3 +34,13 @@ The probe requests FL11_0 explicitly, compiles SM5 vertex and pixel shaders, dra
 5. Run native WARP conformance and hardware tests, then integrate game behind opt-in selection. No ANGLE fallback in native tests.
 
 Keep CI manual and Windows x64 only during development. Do not publish a functional DX11 backend flag until implementation and tests justify it. No upstream modifications.
+
+## Rust resource/command checkpoint
+
+The opt-in `wgpu_hal::dx11` module now provides actual initialized uniform/storage/vertex/index buffers, raw SRV/UAVs, RGBA8 targets, samplers, WGSL -> Naga SM5 HLSL -> FXC shaders, render/compute objects, deferred command lists, per-pass read/write hazard rejection, buffer copies, staging readback, GPU event-query completion with bounded waits, and DXGI HWND presentation/resizing. The SM5.0 Naga path binds samplers directly (SM5.1+ keeps the existing sampler heap).
+
+The reduced Windows workflow runs native WARP tests, verifies 64 computed values and every pixel after drawing and sampling a magenta triangle, rejects feedback hazards/invalid inputs, and validates presentation before/after resize. Occlusion is not successful presentation. Optional `WGPU_DX11_METRICS` writes startup/shader/pipeline wall times, pipeline/draw/dispatch counts and readback status. WARP timings are functional diagnostics, not GPU performance results. The artifact contains a test executable and metrics, not openOMSI.
+
+These primitives intentionally do not claim HAL registration or WebGPU conformance. Missing integration includes full HAL trait contracts, dynamic offsets, vertex input/indexed draws, attachment formats/depth/MSAA, complete binding and texture operations, capability reporting, robust timeline/resource retirement, and core/public backend dispatch. Until those contracts are implemented and validated, `Backends::DX11` and a game pin would advertise a renderer that cannot run the game. No experimental game PR/build is claimed yet.
+
+Historical sources inspected at this checkpoint: wgpu PR #2443 and the pre-removal DX11 directory (12869e36fedec1bcea60a025795bb511f9967852); removal PR #4828; gfx at bc77309afdb0829605982370a3e17382c5968071 (`src/backend/dx11/src/device.rs`, `shader.rs`, `lib.rs`). The gfx queue signaled CPU-side fences without GPU completion and had a successful empty wait_idle, so these primitives instead use real D3D11 event queries. Resource bind flags, raw buffer views, FXC and deferred command lists follow the native API patterns illustrated there, adapted independently to windows 0.62. Original repositories retain their MIT/Apache-2.0 licensing; new modules carry the same SPDX attribution. No legacy stub implementation was copied.

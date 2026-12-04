@@ -139,6 +139,10 @@ angle = []
 ## Enables the DX12 backend when targeting Windows.
 # Native D3D11 development primitives; not a registered HAL backend yet.
 dx11-experimental = [
+    "windows/Win32_UI_WindowsAndMessaging",
+    "naga/hlsl-out",
+    "naga/wgsl-in",
+    "windows/Win32_Graphics_Direct3D_Fxc",
     "dep:windows",
     "windows/Win32_Foundation",
     "windows/Win32_Graphics_Direct3D",

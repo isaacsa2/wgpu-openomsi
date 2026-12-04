@@ -4,6 +4,7 @@ name: Lazy
 on:
   push:
     branches-ignore: [
+        "experimental/**",
         # Renovate branches are always PRs, so they will be covered
         # by the pull_request event.
         "renovate/**",
@@ -28,6 +29,7 @@ concurrency:
 
 jobs:
   parse-dota2:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     name: "Validate Shaders: Dota2"
     runs-on: ubuntu-latest
     steps:
@@ -54,6 +56,7 @@ jobs:
           for file in data/*.spv ; do echo "Translating" ${file} && ../target/release/naga --validate 27 ${file} ${file}.metal; done
 
   parse-vulkan-tutorial-shaders:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     name: "Validate Shaders: Sascha Willems Vulkan Tutorial"
     runs-on: ubuntu-latest
     steps:
@@ -89,6 +92,7 @@ jobs:
           cat counter
 
   dneto0_spirv-samples:
+    if: github.repository != 'isaacsa2/wgpu-openomsi' || (!startsWith(github.head_ref, 'experimental/') && !startsWith(github.ref, 'refs/heads/experimental/'))
     name: "Validate Shaders: dneto0 spirv-samples"
     runs-on: ubuntu-latest
     steps:

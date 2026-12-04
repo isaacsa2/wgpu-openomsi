@@ -7,6 +7,48 @@
 //! 12869e36fedec1bcea60a025795bb511f9967852, wgpu-hal/src/dx11/library.rs.
 //! Uses the current workspace's windows bindings rather than legacy winapi.
 
+mod command;
+mod resource;
+mod shader;
+mod surface;
+
+pub use command::{CommandBuffer, Encoder, Fence};
+pub use resource::{Buffer, BufferKind, Texture};
+pub use shader::{
+    compile_wgsl, BindingClass, BindingSlot, ComputePipeline, RenderPipeline, Shader,
+};
+pub use surface::Swapchain;
+
+use alloc::{format, string::String};
+
+#[derive(Debug)]
+pub enum Error {
+    Windows(windows::core::Error),
+    Invalid(String),
+    Timeout,
+}
+
+impl From<windows::core::Error> for Error {
+    fn from(error: windows::core::Error) -> Self {
+        Self::Windows(error)
+    }
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Windows(e) => write!(f, "D3D11: {e}"),
+            Self::Invalid(e) => f.write_str(e),
+            Self::Timeout => f.write_str("D3D11 GPU completion timed out"),
+        }
+    }
+}
+impl core::error::Error for Error {}
+pub type Result<T> = core::result::Result<T, Error>;
+pub(super) fn required<T>(value: Option<T>, stage: &str) -> Result<T> {
+    value.ok_or_else(|| Error::Invalid(format!("D3D11 returned no {stage}")))
+}
+
 use windows::Win32::{
     Foundation::HMODULE,
     Graphics::{Direct3D, Direct3D11, Dxgi},
@@ -104,3 +146,6 @@ mod tests {
         unsafe { device.device.GetDeviceRemovedReason() }.expect("device healthy");
     }
 }
+
+#[cfg(test)]
+mod tests_native;

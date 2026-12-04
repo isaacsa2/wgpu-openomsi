@@ -1140,6 +1140,26 @@ impl<'a, W: fmt::Write> super::Writer<'a, W> {
         global: &crate::GlobalVariable,
     ) -> BackendResult {
         let binding = *global.binding.as_ref().unwrap();
+        if self.options.shader_model == ShaderModel::V5_0 {
+            if !matches!(module.types[global.ty].inner, TypeInner::Sampler { .. }) {
+                return Err(Error::Custom(
+                    "SM5.0 does not support sampler binding arrays".into(),
+                ));
+            }
+            let bt = self
+                .options
+                .resolve_resource_binding(&binding)
+                .map_err(|e| Error::Custom(format!("{e}")))?;
+            if bt.space != 0 || bt.register >= 16 {
+                return Err(Error::Custom(
+                    "SM5.0 sampler register exceeds the D3D11 slot range".into(),
+                ));
+            }
+            self.write_type(module, global.ty)?;
+            let name = &self.names[&NameKey::GlobalVariable(handle)];
+            writeln!(self.out, " {name}: register(s{});", bt.register)?;
+            return Ok(());
+        }
 
         let key = super::SamplerIndexBufferKey {
             group: binding.group,

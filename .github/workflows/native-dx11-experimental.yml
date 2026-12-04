@@ -1,6 +1,14 @@
 name: Native DX11 experimental
 on:
   workflow_dispatch:
+  push:
+    branches: [experimental/native-dx11-game-pin]
+    paths:
+      - wgpu-hal/src/dx11/**
+      - wgpu-hal/Cargo.toml
+      - wgpu-hal/src/lib.rs
+      - naga/src/back/hlsl/**
+      - .github/workflows/native-dx11-experimental.yml
 permissions:
   contents: read
 concurrency:
@@ -8,27 +16,24 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-dx11:
-    if: github.ref == 'refs/heads/experimental/native-dx11-game-pin'
+    if: github.repository == 'isaacsa2/wgpu-openomsi' && github.ref == 'refs/heads/experimental/native-dx11-game-pin'
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      WGPU_DX11_METRICS: native-dx11-rust-metrics.json
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.93.0
-      - name: Check native device primitives
-        run: cargo check --locked -p wgpu-hal --no-default-features --features dx11-experimental
-      - name: Native WARP device test
-        run: cargo test --locked -p wgpu-hal --no-default-features --features dx11-experimental native_warp_device -- --ignored --nocapture
-      - name: Native triangle and baseline metrics
-        shell: cmd
-        run: |
-          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-          if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /O2 tools\native-dx11-probe\probe.cpp /Fe:dx11-probe.exe d3d11.lib d3dcompiler.lib
-          if errorlevel 1 exit /b 1
-          dx11-probe.exe warp > dx11-metrics.json
-          if errorlevel 1 exit /b 1
-          type dx11-metrics.json
-      - uses: actions/upload-artifact@v4
+      - uses: Swatinem/rust-cache@v2
         with:
-          name: native-dx11-baseline
-          path: dx11-metrics.json
+          key: native-dx11-windows-x64
+      - name: Native WARP resources, shaders, commands, readback and presentation
+        run: cargo test --locked -p wgpu-hal --lib --no-default-features --features dx11-experimental native_warp -- --ignored --nocapture --test-threads=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-dx11-validation
+          if-no-files-found: warn
+          path: |
+            native-dx11-rust-metrics.json
+            target/debug/deps/wgpu_hal-*.exe
