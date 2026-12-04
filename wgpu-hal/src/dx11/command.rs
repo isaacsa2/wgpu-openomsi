@@ -82,7 +82,7 @@ impl Fence {
             device.device.GetDeviceRemovedReason()?;
             device.context.GetData(
                 &self.query,
-                Some((&mut complete as *mut u32).cast()),
+                Some(core::ptr::from_mut(&mut complete).cast()),
                 4,
                 d3d::D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32,
             )?;

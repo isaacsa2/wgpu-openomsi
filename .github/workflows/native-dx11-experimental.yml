@@ -27,6 +27,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: native-dx11-windows-x64
+          cache-on-failure: true
       - name: Native WARP resources, shaders, commands, readback and presentation
         run: cargo test --locked -p wgpu-hal --lib --no-default-features --features dx11-experimental native_warp -- --ignored --nocapture --test-threads=1
       - uses: actions/upload-artifact@v4

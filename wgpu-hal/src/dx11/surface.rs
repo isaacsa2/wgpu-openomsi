@@ -56,7 +56,7 @@ impl Swapchain {
             device.device.GetDeviceRemovedReason()?;
         }
         let result = unsafe { self.raw.Present(u32::from(vsync), Dxgi::DXGI_PRESENT(0)) };
-        if result == Dxgi::DXGI_STATUS_OCCLUDED {
+        if result == windows::Win32::Foundation::DXGI_STATUS_OCCLUDED {
             return Ok(false);
         }
         result.ok()?;
