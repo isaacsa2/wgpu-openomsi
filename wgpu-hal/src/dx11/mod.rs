@@ -11,13 +11,17 @@ mod command;
 mod resource;
 mod shader;
 mod surface;
+mod texture;
+mod timeline;
 
 pub use command::{CommandBuffer, Encoder, Fence};
 pub use resource::{Buffer, BufferKind, Texture};
 pub use shader::{
-    compile_wgsl, BindingClass, BindingSlot, ComputePipeline, RenderPipeline, Shader,
+    compile_naga, compile_wgsl, BindingClass, BindingSlot, ComputePipeline, RenderPipeline, Shader,
 };
 pub use surface::Swapchain;
+pub use texture::{NativeTexture, NativeTextureView, TextureCapabilities};
+pub use timeline::TimelineFence;
 
 use alloc::{format, string::String};
 

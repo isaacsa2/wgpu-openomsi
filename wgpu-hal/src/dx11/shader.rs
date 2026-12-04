@@ -45,8 +45,6 @@ impl Shader {
 }
 
 pub fn compile_wgsl(source: &str, entry: &str, stage: naga::ShaderStage) -> Result<Shader> {
-    use naga::back::hlsl;
-    use naga::{AddressSpace, StorageAccess, TypeInner};
     let module = naga::front::wgsl::parse_str(source)
         .map_err(|e| Error::Invalid(e.emit_to_string(source)))?;
     let info = naga::valid::Validator::new(
@@ -55,9 +53,50 @@ pub fn compile_wgsl(source: &str, entry: &str, stage: naga::ShaderStage) -> Resu
     )
     .validate(&module)
     .map_err(|e| Error::Invalid(format!("WGSL validation: {e}")))?;
+    compile_naga(&module, &info, entry, stage, &Default::default(), true)
+}
+
+pub fn compile_naga(
+    module: &naga::Module,
+    info: &naga::valid::ModuleInfo,
+    entry: &str,
+    stage: naga::ShaderStage,
+    constants: &naga::back::PipelineConstants,
+    zero_initialize_workgroup_memory: bool,
+) -> Result<Shader> {
+    use naga::back::hlsl;
+    use naga::{AddressSpace, StorageAccess, TypeInner};
+    if !module
+        .entry_points
+        .iter()
+        .any(|ep| ep.name == entry && ep.stage == stage)
+    {
+        return Err(Error::Invalid(format!(
+            "missing {stage:?} entry point {entry}"
+        )));
+    }
+    let (module, _) = naga::back::pipeline_constants::process_overrides(
+        module,
+        info,
+        Some((stage, entry)),
+        constants,
+    )
+    .map_err(|e| Error::Invalid(format!("D3D11 pipeline constants: {e}")))?;
+    let mut module = module.into_owned();
+    module
+        .entry_points
+        .retain(|ep| ep.stage == stage && ep.name == entry);
+    naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
+    let info = naga::valid::Validator::new(
+        naga::valid::ValidationFlags::all(),
+        naga::valid::Capabilities::empty(),
+    )
+    .validate(&module)
+    .map_err(|e| Error::Invalid(format!("D3D11 shader validation: {e}")))?;
     let mut options = hlsl::Options {
         shader_model: hlsl::ShaderModel::V5_0,
         fake_missing_bindings: false,
+        zero_initialize_workgroup_memory,
         ..Default::default()
     };
     let mut counts = [0u32; 4];

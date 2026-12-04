@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 use super::{
-    required, Buffer, BufferKind, ComputePipeline, Error, NativeDevice, RenderPipeline, Result,
-    Texture,
+    required, Buffer, BufferKind, ComputePipeline, Error, NativeDevice, NativeTextureView,
+    RenderPipeline, Result, Texture,
 };
 use alloc::vec::Vec;
 use core::time::Duration;
@@ -29,7 +29,7 @@ pub struct Encoder {
     pub dispatches: u64,
 }
 pub struct CommandBuffer {
-    raw: d3d::ID3D11CommandList,
+    pub(super) raw: d3d::ID3D11CommandList,
 }
 pub struct Fence {
     query: d3d::ID3D11Query,
@@ -54,6 +54,11 @@ impl NativeDevice {
     }
     pub fn submit(&mut self, commands: CommandBuffer) -> Result<Fence> {
         unsafe {
+            if commands.raw.GetDevice()? != self.device {
+                return Err(Error::Invalid(
+                    "D3D11 commands belong to a different device".into(),
+                ));
+            }
             self.device.GetDeviceRemovedReason()?;
             self.context.ExecuteCommandList(&commands.raw, false);
         }
@@ -241,6 +246,23 @@ impl Encoder {
         unsafe {
             self.context
                 .PSSetShaderResources(slot, Some(&[Some(texture.srv.clone())]));
+        }
+        Ok(())
+    }
+    pub fn sampled_view(&mut self, slot: u32, texture: &NativeTextureView) -> Result<()> {
+        if slot >= 128 || self.mode != Mode::Render {
+            return Err(Error::Invalid(
+                "D3D11 pixel texture slot out of range or no render pass".into(),
+            ));
+        }
+        let view = texture
+            .srv
+            .as_ref()
+            .ok_or_else(|| Error::Invalid("sampled texture view required".into()))?;
+        self.read(texture.resource.as_raw() as usize)?;
+        unsafe {
+            self.context
+                .PSSetShaderResources(slot, Some(&[Some(view.clone())]));
         }
         Ok(())
     }
