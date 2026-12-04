@@ -12,6 +12,28 @@ use windows::Win32::{
     Graphics::{Direct3D, Direct3D11, Dxgi},
 };
 
+/// Enumerate physical DXGI adapters without silently selecting WARP.
+/// Device creation is deliberately separate: an adapter may lack FL11_0.
+pub fn hardware_adapters() -> windows::core::Result<alloc::vec::Vec<Dxgi::IDXGIAdapter1>> {
+    use windows::core::Interface as _;
+    let factory: Dxgi::IDXGIFactory1 = unsafe { Dxgi::CreateDXGIFactory1()? };
+    let mut adapters = alloc::vec::Vec::new();
+    for index in 0..u32::MAX {
+        let adapter = match unsafe { factory.EnumAdapters1(index) } {
+            Ok(adapter) => adapter,
+            Err(error) if error.code() == Dxgi::DXGI_ERROR_NOT_FOUND => break,
+            Err(error) => return Err(error),
+        };
+        let desc = unsafe { adapter.GetDesc1()? };
+        if desc.Flags & Dxgi::DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0 {
+            // Validate that the adapter exposes the base interface used by D3D11.
+            let _: Dxgi::IDXGIAdapter = adapter.cast()?;
+            adapters.push(adapter);
+        }
+    }
+    Ok(adapters)
+}
+
 /// Native device and its immediate context. Consumers must serialize context
 /// access; this is not yet a wgpu HAL Device or Queue.
 pub struct NativeDevice {
