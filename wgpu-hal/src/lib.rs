@@ -248,6 +248,8 @@ extern crate wgpu_types as wgt;
 extern crate std;
 
 /// DirectX12 API internals.
+#[cfg(all(windows, feature = "dx11-experimental"))]
+pub mod dx11;
 #[cfg(dx12)]
 pub mod dx12;
 /// GLES API internals.
